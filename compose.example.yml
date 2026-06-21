@@ -1,0 +1,53 @@
+services:
+  db-monitor:
+    image: registry.lpve.cc/kenten7/db-monitor:latest
+    container_name: db-monitor
+    restart: unless-stopped
+
+    # The application listens on web_host/web_port from config.yml; config.example.yml uses 0.0.0.0:8080.
+    # Use expose: if in the same network as proxy to avoid publishing the port.
+    ports:
+      - "8080:8080"
+
+    # Runs as container root so root-owned 0600 credential bind mounts remain readable.
+    # The service still drops Linux capabilities, disables privilege escalation, and uses a read-only root filesystem.
+    user: "0:0"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+    healthcheck:
+      # Runs db-monitor's built-in probe, which requests /healthz on 127.0.0.1:8080 by default.
+      # Keep this aligned with web_port in config.yml. If you change the internal web_port,
+      # set DB_MONITOR_HEALTHCHECK_URL, for example:
+      # environment:
+      #   DB_MONITOR_HEALTHCHECK_URL: http://127.0.0.1:9090/healthz
+      test: ["CMD", "db-monitor", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 2
+
+    volumes:
+      # Copy config.example.yml to config.yml and replace placeholders before running.
+      - ./config.yml:/app/config.yml:ro
+
+      # Persist the generated status history beside this compose file.
+      - ./history.json:/app/history.json
+
+      # Optional credential files. Keep host files owner-only (0400/0600).
+      # - ./secrets/telegram-bot-token:/run/secrets/telegram-bot-token:ro
+      # - ./secrets/mongodb-password:/run/secrets/mongodb-password:ro
+      # - ./secrets/garage-admin-token:/run/secrets/garage-admin-token:ro
+
+    # Recommended exposure model: put auth at the reverse proxy / VPN / mesh layer,
+    # protect / and /api/status externally, and keep /healthz available for probes.
+    # Optional reverse-proxy network. Uncomment and adjust for your environment.
+    # networks:
+    #   - proxy
+
+# networks:
+#   proxy:
+#     external: true
+#     name: proxy

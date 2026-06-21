@@ -1,0 +1,39 @@
+# Runtime state
+history.json
+*.log
+*.pid
+
+# Local config and secrets
+config.yml
+.env
+.env.*
+*.local.yml
+*.local.yaml
+credentials/
+.credentials/
+compose.yml
+
+# Go build/test outputs
+/db-monitor
+/bin/
+/dist/
+/coverage.out
+/*.test
+*.prof
+.workflow
+
+# Python leftovers/cache while the old implementation remains for reference
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Editor/OS noise
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo

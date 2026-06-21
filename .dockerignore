@@ -1,0 +1,42 @@
+# VCS and local metadata
+.git
+.gitignore
+.dockerignore
+
+# Runtime state and local config/secrets
+history.json
+config.yml
+.env
+.env.*
+*.local.yml
+*.local.yaml
+credentials/
+.credentials/
+
+# Python implementation/dependencies kept only for reference during Go port
+*.py
+requirements.txt
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Go build/test outputs
+/db-monitor
+/bin/
+/dist/
+/coverage.out
+/*.test
+*.prof
+
+# Compose/dev files not needed in the image build context
+compose*.yml
+
+# Editor/OS noise
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo

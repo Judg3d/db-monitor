@@ -1,0 +1,91 @@
+# db-monitor example configuration
+# Copy to config.yml and replace placeholders before running.
+#
+# Notes:
+# - Unknown keys are rejected. Use only the variables shown here.
+# - Boolean values must be true/false, not quoted and not abbreviated.
+# - Secret files are checked before read and must be owner-only, e.g. 0400 or 0600.
+# - Dashboard authentication belongs at your reverse proxy / VPN / mesh / SSO layer.
+
+# ── Global polling and web settings ──────────────────────────────────────────
+refresh_interval: 60  # optional; seconds between check cycles; default: 60
+web_host: 0.0.0.0     # optional; bind address; use 127.0.0.1 behind a local reverse proxy; default: 0.0.0.0
+web_port: 8080        # optional; HTTP listen port inside the container/process; default: 8080
+# external_url is metadata only. It is not used for auth, redirects, CORS, or host validation.
+external_url: https://db-monitor.example.com
+
+# ── Optional Telegram alerting ────────────────────────────────────────────────
+# Remove or comment this whole block to disable notifications.
+notifications:
+  token_file: /path/to/telegram-bot-token  # required when notifications is enabled
+  chat_id: "<telegram-chat-id>"            # required when notifications is enabled
+  lag_alert_bytes: 52428800                 # optional; Patroni replay_lag threshold; default: 50 MiB
+  alert_after_failures: 1                   # optional; alert after N consecutive failures; default: 1
+  recover_after_successes: 1                # optional; recovery after N consecutive successes; default: 1
+
+# ── Optional PostgreSQL Patroni cluster check ────────────────────────────────
+# Remove or comment this whole block to disable Patroni checks.
+patroni:
+  # Use either `hosts` or `host`.
+  # hosts is preferred for clusters. Hosts are tried in order; first responding API is used.
+  hosts:
+    - patroni-node-1.example.internal
+    - patroni-node-2.example.internal
+    - patroni-node-3.example.internal
+  # host: patroni-node-1.example.internal  # optional single-host alternative to hosts
+  port: 8008              # optional; Patroni REST API port; default: 8008
+  use_tls: true           # optional; true = HTTPS, false = HTTP; default: false
+  tls_skip_verify: false  # optional; unsafe compatibility mode for self-signed/mismatched certs; default: false
+  expected_nodes: 3       # optional; minimum expected cluster members; set 0 to disable count check
+
+# ── Optional MongoDB replica set check ───────────────────────────────────────
+# Remove or comment this whole block to disable MongoDB checks.
+mongodb:
+  # Use either `hosts` or `host`.
+  hosts:
+    - mongodb-node-1.example.internal
+    - mongodb-node-2.example.internal
+    - mongodb-node-3.example.internal
+  # host: mongodb-node-1.example.internal  # optional single-host alternative to hosts
+  port: 27017                              # optional; MongoDB port; default: 27017
+  username: "<mongodb-readonly-username>" # required when mongodb is enabled; must run replSetGetStatus
+  credential_file: /path/to/mongodb-password-file  # required when mongodb is enabled
+  expected_nodes: 3                        # optional; minimum expected replica set members; set 0 to disable count check
+
+# ── Optional Garage S3 cluster check ─────────────────────────────────────────
+# Remove or comment this whole block to disable Garage checks.
+garage:
+  # Use either `hosts` or `host`.
+  hosts:
+    - garage-node-1.example.internal
+    - garage-node-2.example.internal
+    - garage-node-3.example.internal
+  # host: garage-node-1.example.internal  # optional single-host alternative to hosts
+  node_names:       # optional display names matched by position to hosts; omit to display host values
+    - garage-node-1
+    - garage-node-2
+    - garage-node-3
+  admin_port: 3903  # optional; Garage admin/metrics port; default: 3903
+  # credential_file enables /metrics mode. Omit credential_file to use per-node /health mode only.
+  credential_file: /path/to/garage-admin-token
+  expected_nodes: 3 # optional; minimum expected connected/known nodes; set 0 to disable count check
+
+# ── Optional generic TLS certificate expiry checks ───────────────────────────
+# Remove or comment this whole block to disable certificate checks.
+certificates:
+  - name: Example TLS Certificate       # optional display name
+    # Use either `hosts` or `host`.
+    host: service.example.internal
+    # hosts:                            # optional multi-host alternative
+    #   - service-1.example.internal
+    #   - service-2.example.internal
+    port: 443                           # optional; TLS port; default: 443
+    server_name: service.example.internal  # optional; SNI/certificate name; defaults to host
+    warn_days: 30                       # optional; DEGRADED when expiry is closer than this; default: 30
+
+# ── Optional generic local backup freshness checks ───────────────────────────
+# Remove or comment this whole block to disable backup checks.
+backups:
+  - name: Example Backup        # optional display name
+    path: /backups/example.dump # required; local path inside the container
+    max_age_hours: 24           # required; DEGRADED when file mtime is older than this

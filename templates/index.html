@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DB Monitor</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #090d14;
+    color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-size: 13px;
+    padding: 16px;
+    min-height: 100vh;
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #1e293b;
+  }
+
+  h1 {
+    font-size: 15px;
+    font-weight: 700;
+    color: #f1f5f9;
+    letter-spacing: 0.03em;
+  }
+
+  h1 span {
+    color: #3b82f6;
+  }
+
+  .meta {
+    font-size: 11px;
+    color: #475569;
+  }
+
+  /* ── Cards ── */
+  .card {
+    background: #0f1623;
+    border: 1px solid #1e293b;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    transition: border-color 0.2s;
+  }
+
+  .card.HEALTHY     { border-left: 3px solid #22c55e; }
+  .card.DEGRADED    { border-left: 3px solid #f97316; }
+  .card.UNREACHABLE { border-left: 3px solid #ef4444; }
+  .card.ERROR       { border-left: 3px solid #ef4444; }
+  .card.UNKNOWN     { border-left: 3px solid #475569; }
+
+  .card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+
+  .card-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    color: #f1f5f9;
+  }
+
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .status-dot.HEALTHY     { background: #22c55e; box-shadow: 0 0 6px #22c55e88; }
+  .status-dot.DEGRADED    { background: #f97316; box-shadow: 0 0 6px #f9731688; }
+  .status-dot.UNREACHABLE { background: #ef4444; box-shadow: 0 0 6px #ef444488; }
+  .status-dot.ERROR       { background: #ef4444; box-shadow: 0 0 6px #ef444488; }
+  .status-dot.UNKNOWN     { background: #475569; }
+
+  .badge {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 8px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .badge.HEALTHY     { background: #052e16; color: #4ade80; border: 1px solid #166534; }
+  .badge.DEGRADED    { background: #431407; color: #fb923c; border: 1px solid #9a3412; }
+  .badge.UNREACHABLE { background: #2d0a0a; color: #f87171; border: 1px solid #991b1b; }
+  .badge.ERROR       { background: #2d0a0a; color: #f87171; border: 1px solid #991b1b; }
+  .badge.UNKNOWN     { background: #1e293b; color: #64748b; border: 1px solid #334155; }
+
+  /* ── Details ── */
+  .details {
+    font-size: 11.5px;
+    line-height: 1.85;
+    font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    margin-bottom: 12px;
+    color: #94a3b8;
+    white-space: pre-wrap;
+  }
+
+  .details .ok  { color: #4ade80; }
+  .details .err { color: #f87171; }
+
+  /* ── History bar ── */
+  .history-bar {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #1e293b;
+  }
+
+  .history-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .dots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+
+  .dot {
+    width: 10px;
+    height: 16px;
+    border-radius: 2px;
+    flex-shrink: 0;
+    cursor: default;
+    transition: opacity 0.1s;
+  }
+  .dot:hover { opacity: 0.7; }
+  .dot.HEALTHY     { background: #22c55e; }
+  .dot.DEGRADED    { background: #f97316; }
+  .dot.UNREACHABLE { background: #ef4444; }
+  .dot.ERROR       { background: #ef4444; }
+  .dot.UNKNOWN     { background: #1e293b; }
+  .dot.empty       { background: #1e293b; opacity: 0.3; }
+  .dot.partial     { opacity: 0.5; }
+
+  .uptime {
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .uptime.high   { color: #4ade80; }
+  .uptime.medium { color: #fb923c; }
+  .uptime.low    { color: #f87171; }
+
+  .history-label {
+    font-size: 10px;
+    color: #334155;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>DB <span>Monitor</span></h1>
+  <span class="meta" id="meta">Loading...</span>
+</header>
+
+<div id="clusters"></div>
+
+<script>
+  let countdown = 0;
+  let refreshInterval = 60;
+  let lastUpdated = '—';
+
+  function escapeHtml(text) {
+    const d = document.createElement('div');
+    d.textContent = text;
+    return d.innerHTML;
+  }
+
+  function safeStatusClass(status) {
+    const allowed = new Set(['HEALTHY', 'DEGRADED', 'UNREACHABLE', 'ERROR', 'UNKNOWN']);
+    return allowed.has(status) ? status : 'UNKNOWN';
+  }
+
+  const MAX_BUCKETS = 56;      // 14 days × 4 per day (completed buckets)
+  const TOTAL_SLOTS = MAX_BUCKETS + 1;  // +1 for the current partial bucket
+
+  function calcUptime(history) {
+    if (!history || !history.length) return null;
+    // Only count completed (non-partial) buckets for uptime %
+    const completed = history.filter(h => !h.partial);
+    if (!completed.length) return null;
+    const healthy = completed.filter(h => h.status === 'HEALTHY').length;
+    return (healthy / completed.length) * 100;
+  }
+
+  function renderDetails(lines, errorMsg) {
+    let parts = lines.map(line => {
+      let cls = '';
+      if (line.includes('✓') || line.toUpperCase().includes('PRIMARY') || line.toUpperCase().includes('STREAMING') || line.toUpperCase().includes('SECONDARY') || line.toUpperCase().includes('HEALTHY')) cls = 'ok';
+      if (line.includes('✗') || line.toUpperCase().includes('DOWN') || line.toUpperCase().includes('UNREACHABLE') || line.toUpperCase().includes('ERROR')) cls = 'err';
+      return `<span class="${cls}">${escapeHtml(line)}</span>`;
+    });
+    if (errorMsg) parts.push(`<span class="err">${escapeHtml(errorMsg)}</span>`);
+    return parts.join('\n');
+  }
+
+  function renderDots(history) {
+    const dots = [];
+    const filled = history ? history.length : 0;
+    const empty  = Math.max(0, TOTAL_SLOTS - filled);
+
+    // Empty placeholder slots (oldest, on the left)
+    for (let i = 0; i < empty; i++) {
+      dots.push(`<div class="dot empty" title="No data yet"></div>`);
+    }
+    if (history) {
+      history.forEach(h => {
+        const statusCls = safeStatusClass(h.status);
+        const statusText = escapeHtml(h.status || 'UNKNOWN');
+        const cls     = h.partial ? `${statusCls} partial` : statusCls;
+        const label   = h.partial ? `Current window (in progress) — ${statusText}` : `${escapeHtml(h.key)} — ${statusText}`;
+        dots.push(`<div class="dot ${cls}" title="${label}"></div>`);
+      });
+    }
+    return dots.join('');
+  }
+
+  function renderCard(r, history) {
+    const statusCls = safeStatusClass(r.status);
+    const statusText = escapeHtml(r.status || 'UNKNOWN');
+    const name = escapeHtml(r.name || 'Unknown');
+    const meta = [r.checked_host ? `via ${escapeHtml(r.checked_host)}` : '', r.duration_ms ? `${escapeHtml(String(r.duration_ms))} ms` : ''].filter(Boolean).join(' · ');
+    const uptime = calcUptime(history);
+    const uptimePct = uptime !== null ? uptime.toFixed(1) + '%' : '—';
+    const uptimeCls = uptime === null ? '' : uptime >= 99 ? 'high' : uptime >= 90 ? 'medium' : 'low';
+
+    return `
+      <div class="card ${statusCls}">
+        <div class="card-header">
+          <div class="card-title">
+            <div class="status-dot ${statusCls}"></div>
+            ${name}
+          </div>
+          <span class="badge ${statusCls}">${statusText}</span>
+        </div>
+        <div class="details">${renderDetails(r.details || [], r.error)}${meta ? `\n${meta}` : ``}</div>
+        <div class="history-bar">
+          <div class="history-meta">
+            <span class="history-label">14 days · 6h buckets · oldest → newest</span>
+            <span class="uptime ${uptimeCls}">${uptimePct} uptime</span>
+          </div>
+          <div class="dots">${renderDots(history)}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function render(data) {
+    refreshInterval = data.refresh_interval || 60;
+    lastUpdated = data.last_updated || '—';
+    const history = data.history || {};
+
+    document.getElementById('clusters').innerHTML =
+      data.results.map(r => renderCard(r, history[r.name])).join('');
+  }
+
+  function updateMeta() {
+    document.getElementById('meta').textContent =
+      `updated ${lastUpdated}  ·  next in ${countdown}s`;
+  }
+
+  async function fetchStatus() {
+    try {
+      const resp = await fetch('/api/status');
+      const data = await resp.json();
+      render(data);
+      countdown = refreshInterval;
+    } catch (e) {
+      document.getElementById('meta').textContent = 'fetch error — retrying...';
+    }
+  }
+
+  fetchStatus();
+  setInterval(fetchStatus, refreshInterval * 1000);
+  setInterval(() => { if (countdown > 0) countdown--; updateMeta(); }, 1000);
+</script>
+</body>
+</html>
